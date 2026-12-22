@@ -1,47 +1,67 @@
-# Spectral NetHunter (UI concept)
+<div align="center">
+<img src="docs/banner.svg" alt="Spectral NetHunter" width="100%">
 
-A cyberpunk **simulation** dashboard inspired by Kali NetHunter and the Flipper Zero: a WiFi/CSI "spectral" scanner, a bio-signal monitor, a packet log with AI-assisted packet explanation, and a Flipper-style panel (sub-GHz, NFC, IR remote, BadUSB). Everything is simulated in the browser — no radio hardware is touched.
+<a href="https://jonnyrnr.github.io/Spectralvision/"><img alt="demo live" src="https://img.shields.io/badge/demo-live-16a34a?style=for-the-badge&logo=githubpages&logoColor=fff"></a>
+<a href="https://github.com/jonnyrnr/Spectralvision/actions"><img alt="deploy" src="https://img.shields.io/github/actions/workflow/status/jonnyrnr/Spectralvision/pages.yml?style=for-the-badge&label=build"></a>
+<a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge"></a>
 
-<!-- Screenshot: add a capture of the running app at docs/screenshot.png and uncomment the line below -->
-<!-- ![Screenshot](docs/screenshot.png) -->
+<img alt="React" src="https://img.shields.io/badge/React-20232a?style=flat-square&logo=react&logoColor=61DAFB">
+<img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=fff">
+<img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=fff">
+<img alt="Tailwind" src="https://img.shields.io/badge/Tailwind-06B6D4?style=flat-square&logo=tailwindcss&logoColor=fff">
+<img alt="Recharts" src="https://img.shields.io/badge/Recharts-22b5bf?style=flat-square&logo=chartdotjs&logoColor=fff">
+<img alt="Gemini" src="https://img.shields.io/badge/Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=fff">
 
-## Features
+### A cinematic NetHunter-style dashboard: WiFi CSI "through-wall" bio-sensing, spectrum scanner, packet intercept and a Kali terminal. 100% simulated.
 
-- Animated WiFi / CSI noise scanner with simulated detections
-- Bio-monitor charts (Recharts)
-- Packet sniffer log; select a packet and Gemini explains it
-- Flipper Zero-style panel: 433.92 MHz scan, NFC read, universal remote, GPIO, BadUSB (all simulated)
+**[▶ Open the live app](https://jonnyrnr.github.io/Spectralvision/)** · press **Initiate scan**
 
-## Tech stack
+</div>
 
-React 19 · TypeScript · Vite 6 · Recharts · `@google/genai` (Gemini 2.5 Flash)
+<p align="center"><img src="docs/demo.gif" alt="Spectral NetHunter demo" width="820"></p>
 
-## Getting started
+> **Simulation only.** No radio, packet capture or network access happens here: every beacon, packet and vital sign is generated in the browser. It is a UI/UX showcase for what an ESP32 CSI sensing rig could look like.
 
-**Prerequisites:** Node.js 18+ and a free [Gemini API key](https://aistudio.google.com/app/apikey) for the AI features.
+## ✨ Features
+
+- **Spectrum scanner**: simulated beacon frames with channel, BSSID and RSSI
+- **CSI bio-sensing**: skeletal pose, heart-rate and respiration derived from simulated sub-carrier amplitude variance
+- **Traffic intercept** table; select a packet and **Gemini explains it** in plain English
+- **Kali terminal** pane that narrates each step
+- Auto-hunt mode, Flipper-style toolkit panel, scan-line CRT styling
+
+## 🧠 How it works
+
+```mermaid
+flowchart LR
+  SIM[Signal simulator<br/>constants.ts] --> SC[Spectrum scanner]
+  SIM --> CSI[CSI bio-sensing<br/>pose · HR · resp]
+  SIM --> PK[Traffic intercept]
+  PK -- selected packet --> G[Gemini<br/>services/geminiService.ts]
+  G --> T[Kali terminal pane]
+```
+
+## 🚀 Run it
 
 ```bash
+git clone https://github.com/jonnyrnr/Spectralvision.git && cd Spectralvision
 npm install
-cp .env.example .env.local   # or create .env.local
-# then put your key in .env.local:
-# GEMINI_API_KEY=your_key_here
-npm run dev                  # http://localhost:3000 (or the port Vite prints)
+echo "GEMINI_API_KEY=your_key" > .env.local   # optional, packet explanations only
+npm run dev
 ```
 
-Production build:
+### 🔑 AI features & your API key
 
-```bash
-npm run build && npm run preview
-```
+The public demo ships **without any API key**. Everything except the AI buttons works out of the box; to try the AI features, click **Add key** in the demo bar and paste a free [Gemini API key](https://aistudio.google.com/apikey). It is stored only in your browser's `localStorage` and sent only to Google. For local dev, put `GEMINI_API_KEY=...` in `.env.local` instead.
 
-> **Security note:** Vite inlines `GEMINI_API_KEY` into the browser bundle, so this setup is for local use and demos. For a public deployment, move the Gemini calls behind a small server/proxy so the key never ships to the browser. Never commit `.env.local`.
+> For a production deployment, move Gemini calls behind a small server proxy so no key ever reaches the browser.
 
-## Status
+## 🗺️ Roadmap
 
-Builds and type-checks cleanly (two JSX syntax errors in `PacketSniffer.tsx` were fixed). This is a front-end concept; data is generated in `constants.ts` / component code.
+- [ ] Optional real feed from an ESP32 CSI rig over WebSocket
+- [ ] Recorded-session playback
+- [ ] Mobile layout
 
-**Next steps:** optionally connect a real data source (e.g. ESP32 CSI over WebSerial) or clearly brand it as a UI/UX showcase.
+## 📄 License
 
-## License
-
-MIT — see [LICENSE](LICENSE).
+MIT © Jonathan Wiese ([@jonnyrnr](https://github.com/jonnyrnr)). See [LICENSE](LICENSE).
