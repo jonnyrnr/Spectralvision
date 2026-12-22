@@ -83,7 +83,7 @@ import React, { useRef, useEffect, useState } from 'react';
               {logs.length === 0 && (
                 <div className="opacity-30 text-green-500">
                   root@nethunter:~# waiting for input...<br/>
-                  >_
+                  {">_"}
                 </div>
               )}
               {logs.map((log) => (
@@ -105,7 +105,7 @@ import React, { useRef, useEffect, useState } from 'react';
                   )}
                   {log.type === 'SYSTEM' && (
                     <div className="text-yellow-500 text-xs italic">
-                      > {log.content}
+                      {"> "}{log.content}
                     </div>
                   )}
                   {log.type === 'FLIPPER' && (
