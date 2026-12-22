@@ -64,9 +64,10 @@ const App: React.FC = () => {
     // For now, just instant.
     addLog('COMMAND', fullCommand);
     
-    const parts = fullCommand.split(' ');
-    const cmdBase = parts[0];
-    const target = parts[1] || 'localhost';
+    const parts = fullCommand.trim().split(/\s+/);
+    const cmdBase = parts[0] === 'msfconsole' ? 'exploit' : parts[0];
+    const last = parts[parts.length - 1];
+    const target = parts.length > 1 && !last.startsWith('-') && !last.endsWith('"') ? last : 'localhost';
 
     try {
       const output = await runTerminalCommand(cmdBase, target);

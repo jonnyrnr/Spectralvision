@@ -1,105 +1,52 @@
-import { GoogleGenAI } from "@google/genai";
+// AI text for the simulated NetHunter console. Uses the visitor's Gemini key when one is
+// saved (🔑 button); otherwise returns built-in simulated output, clearly labelled.
+// Nothing here touches a real network: every target, packet and result is simulated.
 import { NetworkPacket } from "../types";
+import { geminiText, hasGeminiKey, errorText } from "../lib/gemini";
 
-const initGemini = () => {
-  const apiKey = process.env.API_KEY;
-  if (!apiKey) {
-    console.warn("API_KEY not found in environment variables.");
-    return null;
+const DEMO = '[SIMULATED · no AI key: built-in demo output]';
+const h = (s: string) => { let x = 0; for (const c of s) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x; };
+const pick = <T,>(arr: T[], seed: number, i = 0) => arr[(seed + i * 7) % arr.length];
+
+function localCommand(cmd: string, target: string): string {
+  const s = h(cmd + target);
+  const ms = (i: number) => (8 + ((s >>> i) % 40) + i * 0.37).toFixed(1);
+  switch (cmd) {
+    case 'ping': return `PING ${target} 56(84) bytes of data.\n` + [1, 2, 3, 4].map(i => `64 bytes from ${target}: icmp_seq=${i} ttl=${54 + (s % 8)} time=${ms(i)} ms`).join('\n') + `\n--- ${target} ping statistics ---\n4 packets transmitted, 4 received, 0% packet loss`;
+    case 'tracepath': case 'traceroute': return [1, 2, 3, 4, 5].map(i => ` ${i}: 10.${i}.${(s >>> i) % 255}.1  ${ms(i)}ms`).join('\n') + `\n 6: ${target}  ${ms(6)}ms reached`;
+    case 'nmap': {
+      const ports = [[22, 'ssh', 'OpenSSH 8.9p1'], [80, 'http', 'nginx 1.24'], [443, 'https', 'nginx 1.24'], [8080, 'http-proxy', 'Jetty 9.4'], [1883, 'mqtt', 'Mosquitto 2.0'], [3389, 'ms-wbt-server', 'xrdp']];
+      const open = ports.filter((_, i) => ((s >>> i) & 1) || i < 2);
+      return `Starting Nmap 7.94 ( https://nmap.org )\nNmap scan report for ${target}\nHost is up (0.0${s % 90}s latency).\nPORT     STATE SERVICE       VERSION\n` + open.map(p => `${String(p[0] + '/tcp').padEnd(9)}open  ${String(p[1]).padEnd(13)} ${p[2]}`).join('\n') + `\nNmap done: 1 IP address (1 host up) scanned in ${(3 + (s % 9)).toFixed(2)} seconds`;
+    }
+    case 'whois': return `% WHOIS (redacted)\nNetRange: ${target}/24\nOrgName: ${pick(['Sentinel Grid Holdings', 'Northwind Telemetry LLC', 'Obsidian Relay Networks'], s)}\nCountry: US\nAbuse: REDACTED FOR PRIVACY`;
+    case 'exploit': return `msf6 > use auxiliary/scanner/http/http_version\nmsf6 auxiliary(http_version) > set RHOSTS ${target}\n[*] ${target}:80 nginx 1.24 (safe check only)\n[*] Auxiliary module execution completed`;
+    default: return `bash: ${cmd}: simulated shell supports ping, tracepath, nmap, whois, exploit`;
   }
-  return new GoogleGenAI({ apiKey });
-};
+}
 
-export const analyzePacketData = async (packet: NetworkPacket, bioReading: string): Promise<string> => {
-  const ai = initGemini();
-  if (!ai) return "ERROR: AI MODULE NOT FOUND. CHECK API KEY.";
+function localAnalysis(p: NetworkPacket, bio: string): string {
+  const what = p.protocol === '802.11' ? 'a Wi-Fi management/beacon burst' : p.protocol === 'ICMP' ? 'an ICMP echo (reachability probe)'
+    : p.protocol === 'ARP' ? 'an ARP who-has broadcast (host discovery)' : p.flag === 'SYN' ? 'a TCP connection attempt (SYN)' : p.flag === 'RST' ? 'a reset (refused or closed port)' : 'an encrypted data fragment';
+  const hr = Number((bio.match(/HR:(\d+)/) || [])[1]);
+  const state = !hr ? 'no bio reading' : hr > 95 ? `elevated heart rate (${hr} bpm) suggesting stress` : `steady heart rate (${hr} bpm)`;
+  return `Packet ${p.id} from ${p.source} looks like ${what}; risk ${p.riskLevel}. Bio channel shows ${state}${p.riskLevel === 'HIGH' || p.riskLevel === 'CRITICAL' ? ', coinciding with the burst' : ''}.`;
+}
 
-  const prompt = `
-    Role: You are an elite cybersecurity specialist and bio-digital signal analyst using a Kali Linux based toolset.
-    
-    Task: Analyze the following intercepted network packet and correlated bio-metric signal. 
-    The user is performing a "WiFi Sensing" scan where WiFi CSI (Channel State Information) is used to detect biological presence.
-    
-    Input Data:
-    - Protocol: ${packet.protocol}
-    - Flag: ${packet.flag}
-    - Payload Snippet (Hex): ${packet.payload}
-    - Current Bio-Metric State: ${bioReading}
-    - Source IP: ${packet.source}
-    
-    Output Requirement:
-    - Provide a short, technical "Analysis Log" (max 3 sentences).
-    - Identify what information might be passing (e.g., "Encrypted telemetry," "Heartbeat keep-alive," "Video stream fragment").
-    - Mention if the bio-signal indicates stress or calm, and if it correlates with the data burst.
-  `;
+async function ask(prompt: string, fallback: () => string): Promise<string> {
+  if (!hasGeminiKey()) return `${DEMO}\n${fallback()}`;
+  try { return (await geminiText(prompt, { temperature: 0.7, maxOutputTokens: 600 })).replace(/```[a-z]*\n?|```/g, '').trim(); }
+  catch (e) { return `[AI ERROR] ${errorText(e)}\n${DEMO}\n${fallback()}`; }
+}
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    });
-    return response.text || "NO ANALYSIS DATA RETURNED.";
-  } catch (error) {
-    console.error("Gemini Analysis Failed:", error);
-    return "ANALYSIS FAILED: CONNECTION RESET BY PEER.";
-  }
-};
+export const analyzePacketData = (packet: NetworkPacket, bioReading: string) => ask(
+  `You are a network and bio-signal analyst inside a SIMULATED training console. Packet: protocol ${packet.protocol}, flag ${packet.flag}, payload ${packet.payload}, source ${packet.source}. Bio reading: ${bioReading}. In at most 3 sentences, say what the packet likely is and whether the bio signal suggests stress or calm.`,
+  () => localAnalysis(packet, bioReading));
 
-export const runTerminalCommand = async (command: string, target: string, context?: string): Promise<string> => {
-  const ai = initGemini();
-  if (!ai) return "ERROR: SHELL DISCONNECTED.";
+export const runTerminalCommand = (command: string, target: string, context?: string) => ask(
+  `You simulate the terminal of a training cyberdeck. Print only realistic RAW output (no markdown, no explanation) for: ${command} ${target}. Context: fictional ${context || 'lab network'}. Supported: ping, whois, nmap, tracepath, exploit (safe check only).`,
+  () => localCommand(command, target));
 
-  const prompt = `
-    Role: You are the kernel of a specialized Kali NetHunter OS running on a cyberdeck.
-    Task: Generate the RAW TERMINAL OUTPUT for the following command. Do not explain the command, just show the output.
-    
-    Command: ${command} ${target}
-    Context: Target is a node in a ${context || "secure corporate network"}.
-    
-    Rules:
-    - If command is 'ping', show 4-5 lines of ping output with realistic latency.
-    - If command is 'whois', generate a realistic redacted WHOIS record for a fictional surveillance company or government agency.
-    - If command is 'nmap', show an Nmap scan result with open ports (e.g., 22, 80, 443, 8080) and service versions.
-    - If command is 'tracepath' or 'traceroute', show hops.
-    - If command is 'exploit', show a Metasploit-style console output attempting a safe check.
-    
-    Make it look cool, technical, and authentic. No markdown code blocks, just the raw text.
-  `;
-
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    });
-    return response.text || "COMMAND FAILED.";
-  } catch (error) {
-    return "SHELL ERROR: PIPE BROKEN.";
-  }
-};
-
-export const generateFlipperSignal = async (appType: string): Promise<string> => {
-  const ai = initGemini();
-  if (!ai) return "RAW_DATA_ERROR";
-
-  const prompt = `
-    Role: You are a hardware hacking multi-tool (like a Flipper Zero).
-    Task: Generate a short, realistic "Captured Signal" description for the ${appType} module.
-    
-    Rules:
-    - For Sub-GHz: Return something like "Freq: 433.92MHz | Mod: AM650 | Protocol: Princeton | Data: 0x4B2E1 (24bit)"
-    - For RFID: Return a 125kHz card ID like "EM4100: [04 1A 42 F9 11]"
-    - For NFC: Return "Mifare Classic 1K | UID: 5A 22 F1 9C"
-    - For Infrared: Return "Samsung TV | Power | Protocol: NEC | Addr: 0x07"
-    - Keep it strictly technical and concise (under 15 words).
-  `;
-
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    });
-    return response.text || "NO SIGNAL DETECTED";
-  } catch (error) {
-    return "HARDWARE TIMEOUT";
-  }
-};
+export const generateFlipperSignal = (appType: string) => ask(
+  `Give one short (under 15 words) realistic captured-signal line for a ${appType} module of a Flipper-style multitool, technical only.`,
+  () => ({ 'Sub-GHz': 'Freq: 433.92MHz | Mod: AM650 | Protocol: Princeton | Data: 0x4B2E1', RFID: 'EM4100: [04 1A 42 F9 11]', NFC: 'Mifare Classic 1K | UID: 5A 22 F1 9C', Infrared: 'Samsung TV | Power | NEC | Addr: 0x07' } as Record<string, string>)[appType] || 'Signal captured (simulated)');
